@@ -1,0 +1,12 @@
+[package]
+name = "qa-vault-cli"
+version = "1.0.0"
+edition = "2021"
+description = "Production-like password vault CLI with an optional local HTTP API"
+
+[[bin]]
+name = "qa-vault"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 2
