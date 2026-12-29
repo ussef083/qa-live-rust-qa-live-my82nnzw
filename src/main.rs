@@ -31,7 +31,7 @@ fn sha256(data: &[u8]) -> String {
     }
     h.iter().map(|v| format!("{:08x}", v)).collect()
 }
-fn password_hash(password: &str, salt: &str) -> String { let mut v = format!("{}:{}", salt, password).into_bytes(); for _ in 0..60000 { v = sha256(&String::from_utf8_lossy(&v)).into_bytes(); } hex_encode(&v) }
+fn password_hash(password: &str, salt: &str) -> String { let mut v = format!("{}:{}", salt, password).into_bytes(); for _ in 0..60000 { v = sha256(String::from_utf8_lossy(&v).as_bytes()).into_bytes(); } hex_encode(&v) }
 fn hex_encode(b: &[u8]) -> String { b.iter().map(|x| format!("{:02x}", x)).collect() }
 
 #[derive(Clone, Default)]
@@ -95,13 +95,52 @@ fn serve() {
     println!("qa-vault listening on {}", port);
     for stream in listener.incoming().flatten() { let st = state.clone(); std::thread::spawn(move || handle(stream, st)); }
 }
+fn vault_status(state: &AppState) -> String {
+    let locked = state.sessions.is_empty();
+    format!(
+        "locked: {}\nusers: {}\nnotes: {}",
+        locked,
+        state.users.len(),
+        state.notes.len()
+    )
+}
 fn main() {
     let args: Vec<String> = env::args().collect();
-    if env::var("PORT").is_ok() || args.get(1).map(|a| a == "--serve" || a == "serve").unwrap_or(true) { return serve(); }
-    match args.get(1).map(|s| s.as_str()) {
+    let command = args.get(1).map(|s| s.as_str());
+    if matches!(command, Some("status") | Some("--status")) {
+        println!("{}", vault_status(&AppState::default()));
+        return;
+    }
+    if env::var("PORT").is_ok() || command.map(|a| a == "--serve" || a == "serve").unwrap_or(true) { return serve(); }
+    match command {
         Some("register") => { println!("usage: qa-vault register <email> <password>"); }
         Some("login") => { println!("usage: qa-vault login <email> <password>"); }
         Some("notes") => { println!("[]"); }
-        _ => { println!("qa-vault CLI\nUsage: qa-vault [--serve | register | login | notes | status]"); }
+        _ => { println!("qa-vault CLI\nUsage: qa-vault [--serve | register | login | notes | status | --status]"); }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_reports_locked_vault_with_empty_counts() {
+        let state = AppState::default();
+        assert_eq!(vault_status(&state), "locked: true\nusers: 0\nnotes: 0");
+    }
+
+    #[test]
+    fn status_reports_unlocked_vault_and_counts() {
+        let mut state = AppState::default();
+        state.users.insert(
+            "user@example.com".into(),
+            User { email: "user@example.com".into(), salt: "salt".into(), hash: "hash".into() },
+        );
+        state.notes.push(("user@example.com".into(), "1".into(), "Note".into()));
+        assert_eq!(vault_status(&state), "locked: true\nusers: 1\nnotes: 1");
+
+        state.sessions.insert("sess_test".into(), "user@example.com".into());
+        assert_eq!(vault_status(&state), "locked: false\nusers: 1\nnotes: 1");
     }
 }
