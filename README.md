@@ -8,3 +8,7 @@ Production-like Rust password vault CLI with embedded SHA-256 password hashing, 
 - `qa-vault login <email> <password>`
 - `qa-vault notes`
 - `PORT=8080 qa-vault --serve`
+
+## Status job
+
+The task adds a status command reporting vault lock state.
